@@ -1,0 +1,5 @@
+producer: записано 39 событий -> ext_factors.jsonl
+consumer: оконный агрегат (месяц-к-дате):
+  month  brent_usd  key_rate  usd_rub  events_in_window
+2026-12      52.69      8.91    78.13                39
+пример события: {"topic": "ext.factors.v1", "ts": "2026-12-01T00:00:00", "factor": "usd_rub", "value": 79.09, "source": "cbr_api_sim", "schema_version": 1}

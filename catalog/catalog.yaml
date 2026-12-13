@@ -1,0 +1,86 @@
+# Каталог данных (источник правды для OpenMetadata ingestion). Домены, владельцы, дата-продукты, контракты.
+version: 1
+domains:
+  - id: sales
+    name: Продажи и ERP
+    owner: Директор по продажам
+    steward: Аналитик ERP
+  - id: fin
+    name: Финансы
+    owner: Финансовый директор
+    steward: Главный бухгалтер
+  - id: macro
+    name: Внешняя среда
+    owner: Руководитель стратегии
+    steward: Экономист
+  - id: forecast
+    name: Планирование и прогноз
+    owner: Руководитель ПЭО
+    steward: ML-инженер
+data_products:
+  - name: sales.revenue_monthly
+    domain: sales
+    description: Выручка предприятия по месяцам (очищенная)
+    mode: batch
+    storage: lakehouse/silver/monthly_clean.csv
+    refresh: ежедневно 03:00, SLA свежести 24 ч
+    pii: false
+    classification: internal
+    columns: {month: "PERIOD, ключ", revenue_mln: "FLOAT, млн руб, >0"}
+    quality: [unique(month), not_null(revenue_mln), revenue_mln>0]
+    upstream: [erp.sales_ledger]
+  - name: fin.cost_ebitda_monthly
+    domain: fin
+    description: Затраты и EBITDA по месяцам
+    mode: batch
+    storage: lakehouse/silver/monthly_clean.csv
+    refresh: ежедневно 03:00, SLA свежести 24 ч
+    pii: false
+    classification: confidential
+    columns: {month: "PERIOD, ключ", cost_mln: "FLOAT", ebitda_mln: "FLOAT"}
+    quality: [not_null(cost_mln), ebitda_mln = revenue - cost]
+    upstream: [erp.gl_postings]
+  - name: macro.factors_stream
+    domain: macro
+    description: Поток внешних факторов (курс USD/RUB, Brent, ключевая ставка)
+    mode: stream
+    storage: kafka://ext.factors.v1 (retention 7 дней)
+    refresh: события в реальном времени, задержка ≤ 5 мин
+    pii: false
+    classification: public
+    columns: {ts: "TIMESTAMP", factor: "STRING", value: "FLOAT", source: "STRING", schema_version: "INT"}
+    quality: [schema_registry(compat=BACKWARD), not_null(value), dedup(ts,factor)]
+    upstream: [api.cbr, api.market]
+  - name: macro.factors_monthly
+    domain: macro
+    description: Месячные агрегаты внешних факторов (окно = календарный месяц)
+    mode: stream→batch
+    storage: lakehouse/silver/stream_month_to_date.csv
+    refresh: каждый час (month-to-date), финализация 1-го числа
+    pii: false
+    classification: public
+    columns: {month: "PERIOD, ключ", usd_rub: "FLOAT", brent_usd: "FLOAT", key_rate: "FLOAT"}
+    quality: [unique(month), events_in_window>0]
+    upstream: [macro.factors_stream]
+  - name: forecast.revenue_forecast
+    domain: forecast
+    description: Прогноз выручки на 6 месяцев с 80% интервалом
+    mode: batch
+    storage: lakehouse/gold/forecast_revenue.csv
+    refresh: ежедневно 06:00 после пайплайнов-источников
+    pii: false
+    classification: confidential
+    columns: {month: "PERIOD, ключ", forecast_mln: "FLOAT", lo80: "FLOAT", hi80: "FLOAT"}
+    quality: [MAPE_backtest<=5%, lo80<=forecast<=hi80]
+    upstream: [sales.revenue_monthly, fin.cost_ebitda_monthly, macro.factors_monthly]
+  - name: forecast.scenarios
+    domain: forecast
+    description: Сценарные прогнозы (ставка +2 п.п., рубль −10%)
+    mode: batch
+    storage: lakehouse/gold/forecast_revenue.csv (scenario_*)
+    refresh: ежедневно 06:00
+    pii: false
+    classification: confidential
+    columns: {month: "PERIOD, ключ", scenario_*: "FLOAT"}
+    quality: [not_null(scenario_*)]
+    upstream: [forecast.revenue_forecast]

@@ -1,0 +1,10 @@
+Доменов: 4, дата-продуктов: 6
+Проверка каталога: OK — у каждого продукта есть владелец, контракт, SLA, lineage
+
+Продукт                     Домен                 Владелец                  Режим       Источники (lineage)
+sales.revenue_monthly       Продажи и ERP         Директор по продажам      batch       erp.sales_ledger
+fin.cost_ebitda_monthly     Финансы               Финансовый директор       batch       erp.gl_postings
+macro.factors_stream        Внешняя среда         Руководитель стратегии    stream      api.cbr, api.market
+macro.factors_monthly       Внешняя среда         Руководитель стратегии    stream→batchmacro.factors_stream
+forecast.revenue_forecast   Планирование и прогнозРуководитель ПЭО          batch       sales.revenue_monthly, fin.cost_ebitda_monthly, macro.factors_monthly
+forecast.scenarios          Планирование и прогнозРуководитель ПЭО          batch       forecast.revenue_forecast
